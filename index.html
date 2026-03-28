@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chola Maritime Empire — Interactive Atlas</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cinzel:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+  <style>
+    :root {
+      --parchment:       #f2e8d0;
+      --parchment-dark:  #e0ceaa;
+      --ink:             #1e1208;
+      --gold:            #c8960c;
+      --gold-light:      #f0c040;
+      --crimson:         #8b1a1a;
+      --sea-blue:        #2d5f8a;
+      --sea-glow:        #4a9eca;
+      --amber:           #b06010;
+      --panel-bg:        rgba(22, 12, 4, 0.93);
+      --border:          #7a5c1e;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'EB Garamond', serif;
+      background: #0e0a04;
+      color: var(--ink);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ══════════════════════════════════════════
+       STORY PANEL
+    ══════════════════════════════════════════ */
+    #story {
+      width: 360px;
+      min-width: 320px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-right: 2px solid var(--gold);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      z-index: 1000;
+    }
+
+    #story::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Crect width='60' height='60' fill='none'/%3E%3Cpath d='M0 0 L60 60 M60 0 L0 60' stroke='%237a5c1e' stroke-width='0.3' opacity='0.15'/%3E%3C/svg%3E") repeat;
+      pointer-events: none;
+    }
+
+    #story-header {
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(200,150,12,0.12) 0%, transparent 100%);
+      flex-shrink: 0;
+    }
+
+    #story-header .era-label {
+      font-family: 'Cinzel', serif;
+      font-size: 9px;
+      letter-spacing: 4px;
+      color: var(--gold);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      opacity: 0.85;
+    }
+
+    #story-header h1 {
+      font-family: 'Cinzel Decorative', serif;
+      font-size: 15px;
+      color: var(--gold-light);
+      line-height: 1.35;
+      text-shadow: 0 0 20px rgba(200,150,12,0.5);
+      letter-spacing: 0.5px;
+    }
+
+    #story-header .subtitle {
+      font-family: 'EB Garamond', serif;
+      font-style: italic;
+      font-size: 12.5px;
+      color: #c8b080;
+      margin-top: 5px;
+      opacity: 0.9;
+    }
+
+    /* tabs */
+    #tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      background: rgba(0,0,0,0.3);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 8px 4px;
+      font-family: 'Cinzel', serif;
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      text-align: center;
+      cursor: pointer;
+      color: #8a7040;
+      border-bottom: 2px solid transparent;
+      transition: all 0.25s;
+      text-transform: uppercase;
+    }
+
+    .tab:hover { color: var(--gold); }
+    .tab.active {
+      color: var(--gold-light);
+      border-bottom-color: var(--gold);
+      background: rgba(200,150,12,0.07);
+    }
+
+    /* scroll area */
+    #story-content {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 0;
+    }
+
+    #story-content::-webkit-scrollbar { width: 5px; }
+    #story-content::-webkit-scrollbar-track { background: rgba(255,255,255,0.03); }
+    #story-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .tab-panel { display: none; padding: 16px; }
+    .tab-panel.active { display: block; }
+
+    /* text elements */
+    .section-title {
+      font-family: 'Cinzel', serif;
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--gold);
+      text-transform: uppercase;
+      margin: 16px 0 8px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(122,92,30,0.4);
+    }
+
+    .section-title:first-child { margin-top: 0; }
+
+    p, li {
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: #d4c4a0;
+    }
+
+    ul { padding-left: 16px; }
+    li { margin-bottom: 5px; }
+
+    em { color: var(--gold-light); font-style: italic; }
+    strong { color: #e8d8a0; font-weight: 600; }
+
+    /* route buttons */
+    .route-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      margin: 5px 0;
+      padding: 9px 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(122,92,30,0.4);
+      border-radius: 3px;
+      cursor: pointer;
+      color: #c8b080;
+      font-family: 'EB Garamond', serif;
+      font-size: 13px;
+      text-align: left;
+      transition: all 0.2s;
+    }
+
+    .route-btn:hover {
+      background: rgba(200,150,12,0.12);
+      border-color: var(--gold);
+      color: var(--gold-light);
+    }
+
+    .route-btn.active {
+      background: rgba(200,150,12,0.18);
+      border-color: var(--gold-light);
+      color: var(--gold-light);
+    }
+
+    .route-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* trade goods */
+    .goods-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin: 8px 0;
+    }
+
+    .goods-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(122,92,30,0.3);
+      border-radius: 3px;
+      padding: 8px 10px;
+    }
+
+    .goods-card .goods-label {
+      font-family: 'Cinzel', serif;
+      font-size: 8px;
+      letter-spacing: 2px;
+      color: var(--gold);
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+
+    .goods-card .goods-items {
+      font-size: 12px;
+      color: #c8b880;
+      line-height: 1.6;
+    }
+
+    /* timeline events */
+    .timeline-item {
+      display: flex;
+      gap: 12px;
+      margin: 10px 0;
+      padding: 10px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(122,92,30,0.25);
+      border-left: 3px solid var(--gold);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .timeline-item:hover {
+      background: rgba(200,150,12,0.1);
+      border-left-color: var(--gold-light);
+    }
+
+    .timeline-item.active {
+      background: rgba(200,150,12,0.15);
+      border-left-color: var(--gold-light);
+    }
+
+    .tl-year {
+      font-family: 'Cinzel', serif;
+      font-size: 11px;
+      color: var(--gold);
+      min-width: 52px;
+      padding-top: 2px;
+      font-weight: 600;
+    }
+
+    .tl-body { flex: 1; }
+    .tl-event { font-size: 13px; color: #e0d0a8; font-weight: 600; margin-bottom: 3px; }
+    .tl-sig { font-size: 12px; color: #a09070; line-height: 1.5; font-style: italic; }
+
+    /* guilds */
+    .guild-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(122,92,30,0.35);
+      border-top: 2px solid var(--gold);
+      border-radius: 3px;
+      padding: 12px;
+      margin: 8px 0;
+    }
+
+    .guild-name {
+      font-family: 'Cinzel', serif;
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--gold-light);
+      margin-bottom: 6px;
+    }
+
+    .guild-desc { font-size: 12.5px; color: #b8a880; line-height: 1.6; }
+
+    /* control bar */
+    #controls {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: rgba(0,0,0,0.4);
+      flex-shrink: 0;
+    }
+
+    #controls .ctrl-title {
+      font-family: 'Cinzel', serif;
+      font-size: 8px;
+      letter-spacing: 3px;
+      color: var(--gold);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .ctrl-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .ctrl-btn {
+      flex: 1;
+      padding: 7px 6px;
+      background: rgba(200,150,12,0.1);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      cursor: pointer;
+      color: #c8b080;
+      font-family: 'Cinzel', serif;
+      font-size: 9px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      transition: all 0.2s;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(200,150,12,0.25);
+      border-color: var(--gold);
+      color: var(--gold-light);
+    }
+
+    .ctrl-btn.active-phase {
+      background: rgba(200,150,12,0.35);
+      border-color: var(--gold-light);
+      color: var(--gold-light);
+    }
+
+    .ctrl-btn.play-btn {
+      background: rgba(139,26,26,0.3);
+      border-color: #8b1a1a;
+      color: #e08080;
+    }
+
+    .ctrl-btn.play-btn:hover, .ctrl-btn.play-btn.playing {
+      background: rgba(139,26,26,0.5);
+      border-color: #e05050;
+      color: #ffaaaa;
+    }
+
+    /* ══════════════════════════════════════════
+       MAP
+    ══════════════════════════════════════════ */
+    #map {
+      flex: 1;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* Sepia overlay on map */
+    #map::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg,
+        rgba(120,80,20,0.12) 0%,
+        transparent 50%,
+        rgba(20,40,80,0.08) 100%);
+      pointer-events: none;
+      z-index: 400;
+    }
+
+    /* Custom Leaflet styles */
+    .leaflet-popup-content-wrapper {
+      background: rgba(22,12,4,0.95) !important;
+      border: 1px solid var(--gold) !important;
+      border-radius: 3px !important;
+      color: #d4c4a0 !important;
+      box-shadow: 0 4px 30px rgba(200,150,12,0.25) !important;
+    }
+
+    .leaflet-popup-tip { background: rgba(22,12,4,0.95) !important; }
+    .leaflet-popup-close-button { color: var(--gold) !important; }
+
+    .popup-title {
+      font-family: 'Cinzel', serif;
+      font-size: 13px;
+      color: var(--gold-light);
+      border-bottom: 1px solid rgba(122,92,30,0.5);
+      padding-bottom: 5px;
+      margin-bottom: 7px;
+      letter-spacing: 0.5px;
+    }
+
+    .popup-era {
+      font-size: 10px;
+      color: var(--gold);
+      font-family: 'Cinzel', serif;
+      letter-spacing: 1.5px;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+
+    .popup-body { font-size: 12.5px; color: #c8b880; line-height: 1.6; }
+
+    .popup-goods {
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(122,92,30,0.4);
+      font-size: 11.5px;
+      color: #a09060;
+    }
+
+    .popup-goods span { color: var(--gold-light); font-weight: 600; }
+
+    /* Legend */
+    #legend {
+      position: absolute;
+      bottom: 24px;
+      right: 16px;
+      background: rgba(22,12,4,0.92);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 12px 14px;
+      z-index: 500;
+      min-width: 170px;
+    }
+
+    #legend .leg-title {
+      font-family: 'Cinzel', serif;
+      font-size: 8.5px;
+      letter-spacing: 3px;
+      color: var(--gold);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .leg-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 5px 0;
+    }
+
+    .leg-line {
+      width: 28px;
+      height: 3px;
+      border-radius: 1px;
+    }
+
+    .leg-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid;
+    }
+
+    .leg-label { font-size: 11.5px; color: #c0b090; }
+
+    /* Status bar */
+    #status {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(22,12,4,0.88);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      padding: 6px 18px;
+      font-family: 'Cinzel', serif;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--gold-light);
+      z-index: 500;
+      text-align: center;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+
+    #status.visible { opacity: 1; }
+
+    /* Port label custom */
+    .port-tooltip {
+      background: rgba(22,12,4,0.85) !important;
+      border: 1px solid var(--border) !important;
+      color: #e8d8a0 !important;
+      font-family: 'Cinzel', serif !important;
+      font-size: 10px !important;
+      letter-spacing: 0.5px !important;
+      border-radius: 2px !important;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.6) !important;
+    }
+
+    /* Decorative compass on map */
+    #compass {
+      position: absolute;
+      bottom: 24px;
+      left: 24px;
+      width: 60px;
+      height: 60px;
+      z-index: 500;
+      opacity: 0.75;
+    }
+
+    /* Pulsing port indicator */
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.3); }
+    }
+
+    .port-pulse { animation: pulse 2.2s ease-in-out infinite; }
+
+    /* Loading veil */
+    #veil {
+      position: fixed;
+      inset: 0;
+      background: #0e0a04;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 20px;
+      transition: opacity 1s;
+    }
+
+    #veil.fade { opacity: 0; pointer-events: none; }
+
+    #veil h2 {
+      font-family: 'Cinzel Decorative', serif;
+      color: var(--gold-light);
+      font-size: 22px;
+      text-align: center;
+      text-shadow: 0 0 30px rgba(200,150,12,0.6);
+    }
+
+    #veil p {
+      font-family: 'EB Garamond', serif;
+      color: #a09060;
+      font-size: 14px;
+      letter-spacing: 2px;
+      font-style: italic;
+      text-align: center;
+    }
+
+    .veil-bar {
+      width: 200px;
+      height: 2px;
+      background: rgba(122,92,30,0.3);
+      border-radius: 1px;
+      overflow: hidden;
+    }
+
+    .veil-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--border), var(--gold-light));
+      animation: fillBar 1.8s ease forwards;
+    }
+
+    @keyframes fillBar {
+      from { width: 0; }
+      to { width: 100%; }
+    }
+  </style>
+</head>
+
+<body>
+
+<!-- Loading veil -->
+<div id="veil">
+  <h2>Chola Maritime Empire</h2>
+  <p>985 CE — 1044 CE · Indian Ocean Atlas</p>
+  <div class="veil-bar"><div class="veil-bar-fill"></div></div>
+</div>
+
+<!-- ══ STORY PANEL ══ -->
+<div id="story">
+  <div id="story-header">
+    <div class="era-label">985 CE — 1044 CE · Rajaraja I &amp; Rajendra I</div>
+    <h1>Chola Maritime Empire</h1>
+    <div class="subtitle">Lords of the Indian Ocean</div>
+  </div>
+
+  <div id="tabs">
+    <div class="tab active" onclick="switchTab('overview')">Overview</div>
+    <div class="tab" onclick="switchTab('ports')">Ports</div>
+    <div class="tab" onclick="switchTab('trade')">Trade</div>
+    <div class="tab" onclick="switchTab('timeline')">Events</div>
+    <div class="tab" onclick="switchTab('guilds')">Guilds</div>
+  </div>
+
+  <div id="story-content">
+
+    <!-- OVERVIEW TAB -->
+    <div class="tab-panel active" id="tab-overview">
+      <div class="section-title">Imperial Strategy</div>
+      <p>Under <em>Rajaraja I</em> and <em>Rajendra I</em>, the Chola dynasty transformed from a regional power into the dominant maritime empire of the Indian Ocean — commanding both coastlines, controlling choke points, and projecting naval power as far as Southeast Asia.</p>
+
+      <div class="section-title">The Three Pillars</div>
+      <ul>
+        <li><strong>Coastline Control</strong> — Rajaraja I conquered the Malabar coast and the Maldives, commanding the western seaboard alongside their Coromandel stronghold, encircling the peninsula.</li>
+        <li><strong>Naval Supremacy</strong> — Rajaraja began by destroying the Chera fleet, establishing maritime dominance from the first year of his reign.</li>
+        <li><strong>Trade Route Projection</strong> — Rajendra I's 1025 CE naval expedition smashed Srivijaya's monopoly on the Strait of Malacca, opening direct Tamil merchant access to China and the spice islands.</li>
+      </ul>
+
+      <div class="section-title">Select Phase to Explore</div>
+      <button class="route-btn" id="btn-phase1" onclick="showPhase(1)">
+        <div class="route-dot" style="background:#e05030"></div>
+        Phase I — Local Coromandel Network
+      </button>
+      <button class="route-btn" id="btn-phase2" onclick="showPhase(2)">
+        <div class="route-dot" style="background:#3a8fd0"></div>
+        Phase II — Southeast Asian Expansion
+      </button>
+      <button class="route-btn" id="btn-phase3" onclick="showPhase(3)">
+        <div class="route-dot" style="background:#d4a010"></div>
+        Phase III — The Global Network
+      </button>
+    </div>
+
+    <!-- PORTS TAB -->
+    <div class="tab-panel" id="tab-ports">
+      <div class="section-title">Major Trade Hubs</div>
+
+      <p style="margin-bottom:12px;">Click a port below to fly to it on the map.</p>
+
+      <button class="route-btn" onclick="flyToPort(0)">
+        <div class="route-dot" style="background:#c8960c"></div>
+        Kaveripattinam (Puhar)
+      </button>
+      <p style="font-size:12px; color:#907850; margin: -2px 0 8px 22px;">The "city par excellence" — great emporium, foreign merchant colonies, 2nd century CE onwards.</p>
+
+      <button class="route-btn" onclick="flyToPort(1)">
+        <div class="route-dot" style="background:#c8960c"></div>
+        Nagapattinam
+      </button>
+      <p style="font-size:12px; color:#907850; margin: -2px 0 8px 22px;">Primary Imperial port — hub for SE Asia voyages. The Srivijaya king built a monastery here in 1006 CE with Rajaraja's permission.</p>
+
+      <button class="route-btn" onclick="flyToPort(2)">
+        <div class="route-dot" style="background:#c8960c"></div>
+        Mamallapuram (Mahabalipuram)
+      </button>
+      <p style="font-size:12px; color:#907850; margin: -2px 0 8px 22px;">Ancient Pallava port on the Coromandel — centre for coastal and overseas trade.</p>
+
+      <button class="route-btn" onclick="flyToPort(3)">
+        <div class="route-dot" style="background:#c8960c"></div>
+        Korkai
+      </button>
+      <p style="font-size:12px; color:#907850; margin: -2px 0 8px 22px;">Sangam age pearl-fishing capital — pearls from the Gulf of Mannar prized across the ancient world.</p>
+
+      <button class="route-btn" onclick="flyToPort(4)">
+        <div class="route-dot" style="background:#c8960c"></div>
+        Visakhapatnam (Northern Coast)
+      </button>
+      <p style="font-size:12px; color:#907850; margin: -2px 0 8px 22px;">Renamed Kulothungacholapattanam under Kulothunga I — marking Chola administrative reach up the eastern coast.</p>
+
+      <button class="route-btn" onclick="flyToPort(5)">
+        <div class="route-dot" style="background:#5090c0"></div>
+        Kedah (Malay Peninsula)
+      </button>
+      <p style="font-size:12px; color:#907850; margin: -2px 0 8px 22px;">Malay trade hub — critical staging point for the Malacca Strait and China routes.</p>
+
+      <button class="route-btn" onclick="flyToPort(6)">
+        <div class="route-dot" style="background:#5090c0"></div>
+        Srivijaya (Palembang)
+      </button>
+      <p style="font-size:12px; color:#907850; margin: -2px 0 8px 22px;">Target of Rajendra's 1025 CE expedition — the empire that monopolized the Malacca Strait until the Chola campaign.</p>
+    </div>
+
+    <!-- TRADE TAB -->
+    <div class="tab-panel" id="tab-trade">
+      <div class="section-title">Exports from Chola Territory</div>
+      <div class="goods-grid">
+        <div class="goods-card">
+          <div class="goods-label">Textiles</div>
+          <div class="goods-items">Fine woven cloth from Coromandel weaving industries — prized across Arabia and SE Asia.</div>
+        </div>
+        <div class="goods-card">
+          <div class="goods-label">Spices</div>
+          <div class="goods-items">Pepper, cardamom, and aromatics sourced from Kerala hinterlands and re-exported.</div>
+        </div>
+        <div class="goods-card">
+          <div class="goods-label">Pearls &amp; Gems</div>
+          <div class="goods-items">Gulf of Mannar pearls — fished at Korkai, traded across the ancient world.</div>
+        </div>
+        <div class="goods-card">
+          <div class="goods-label">Iron &amp; Steel</div>
+          <div class="goods-items">Superior Chola metallurgy — iron products and tools exported widely.</div>
+        </div>
+      </div>
+
+      <div class="section-title">Imports into Chola Territory</div>
+      <div class="goods-grid">
+        <div class="goods-card">
+          <div class="goods-label">Horses</div>
+          <div class="goods-items">Critical cavalry import from Arabia — the most strategically vital commodity for the Chola military.</div>
+        </div>
+        <div class="goods-card">
+          <div class="goods-label">Copper &amp; Tin</div>
+          <div class="goods-items">Essential for Chola bronze sculpture — sourced as far as Egypt and Spain via Arab intermediaries.</div>
+        </div>
+        <div class="goods-card">
+          <div class="goods-label">Camphor &amp; Sandalwood</div>
+          <div class="goods-items">Luxury aromatics imported from Sumatra and Borneo via Srivijaya.</div>
+        </div>
+        <div class="goods-card">
+          <div class="goods-label">Luxury Goods</div>
+          <div class="goods-items">Glass, silk, rare woods, and precious stones from the Arab world and China.</div>
+        </div>
+      </div>
+
+      <div class="section-title">Strategic Chokepoints</div>
+      <p><strong>Palk Strait &amp; Gulf of Mannar</strong> — Secured by Rajaraja I c. 990s CE after conquering northern Sri Lanka. Gateway to the riches of the Indian Ocean.</p>
+      <br>
+      <p><strong>Strait of Malacca</strong> — The most critical choke point in Asian trade, linking Indian Ocean to the South China Sea. Rajendra I's 1025 CE expedition dismantled Srivijaya's monopoly here.</p>
+      <br>
+      <p><strong>Arabian Sea Routes</strong> — Controlled via the Maldives and Malabar coast, connecting the empire to Arab caliphates and East Africa for horse, spice, and ivory trade.</p>
+    </div>
+
+    <!-- TIMELINE TAB -->
+    <div class="tab-panel" id="tab-timeline">
+      <div class="section-title">Key Events</div>
+
+      <div class="timeline-item" id="tl-0" onclick="flyTimeline(0)">
+        <div class="tl-year">c. 985 CE</div>
+        <div class="tl-body">
+          <div class="tl-event">Rajaraja I destroys the Chera fleet</div>
+          <div class="tl-sig">Naval supremacy established from the first year. The western seaboard opens to Chola control.</div>
+        </div>
+      </div>
+
+      <div class="timeline-item" id="tl-1" onclick="flyTimeline(1)">
+        <div class="tl-year">c. 990s CE</div>
+        <div class="tl-body">
+          <div class="tl-event">Conquest of Northern Sri Lanka &amp; Maldives</div>
+          <div class="tl-sig">Secures the Palk Strait, Gulf of Mannar, and Arabian Sea access — encircling the Indian peninsula.</div>
+        </div>
+      </div>
+
+      <div class="timeline-item" id="tl-2" onclick="flyTimeline(2)">
+        <div class="tl-year">1006 CE</div>
+        <div class="tl-body">
+          <div class="tl-event">Srivijaya King builds monastery at Nagapattinam</div>
+          <div class="tl-sig">With Rajaraja's permission — demonstrating peaceful diplomatic relations before the storm.</div>
+        </div>
+      </div>
+
+      <div class="timeline-item" id="tl-3" onclick="flyTimeline(3)">
+        <div class="tl-year">1012 CE</div>
+        <div class="tl-body">
+          <div class="tl-event">Rajendra I consecrated as Crown Prince</div>
+          <div class="tl-sig">Co-regency begins. Aggressive eastern expansion strategy takes shape.</div>
+        </div>
+      </div>
+
+      <div class="timeline-item" id="tl-4" onclick="flyTimeline(4)">
+        <div class="tl-year">1025 CE</div>
+        <div class="tl-body">
+          <div class="tl-event">Naval Expedition against Srivijaya</div>
+          <div class="tl-sig">The defining Chola maritime act — the Malacca Strait opens to Tamil merchants. Direct China trade begins. The spice monopoly is broken.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GUILDS TAB -->
+    <div class="tab-panel" id="tab-guilds">
+      <div class="section-title">Merchant Guilds</div>
+      <p>The Chola trade network was not maintained by the state alone. Powerful, semi-autonomous merchant guilds provided financial backing, ships, and logistical expertise for overseas ventures — functioning as the empire's commercial arm.</p>
+
+      <div class="guild-card" style="margin-top:14px;">
+        <div class="guild-name">⚖ Ainurruvar — "The Five Hundred"</div>
+        <div class="guild-desc">A powerful pan-Indian guild of merchants from the Coromandel coast. They played a decisive role in overseas trade and are recorded as having financially supported Rajendra I's naval expeditions. Their inscriptions have been found as far as Sri Lanka, SE Asia, and East Africa.</div>
+      </div>
+
+      <div class="guild-card">
+        <div class="guild-name">🏺 Manigramam</div>
+        <div class="guild-desc">A prominent guild facilitating international trade, with established trading posts and warehouses across Southeast Asia. They operated in the luxury goods and textile markets, bridging Chola ports with foreign markets.</div>
+      </div>
+
+      <div class="guild-card">
+        <div class="guild-name">💰 Nagarathar</div>
+        <div class="guild-desc">One of the oldest merchant communities, the Nagarathar served as financiers and bankers of the trade network — providing capital for voyages, managing exchange, and maintaining the credit systems that sustained long-distance commerce.</div>
+      </div>
+
+      <div class="section-title">Guild Functions</div>
+      <ul>
+        <li>Financing and outfitting merchant fleets</li>
+        <li>Operating warehouses and trading posts abroad</li>
+        <li>Negotiating with foreign rulers and port authorities</li>
+        <li>Maintaining Tamil merchant diaspora networks</li>
+        <li>Funding religious institutions in foreign ports</li>
+      </ul>
+    </div>
+
+  </div><!-- end story-content -->
+
+  <!-- Controls -->
+  <div id="controls">
+    <div class="ctrl-title">Navigate the Empire</div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn" id="pb1" onclick="showPhase(1)">Local</button>
+      <button class="ctrl-btn" id="pb2" onclick="showPhase(2)">SE Asia</button>
+      <button class="ctrl-btn" id="pb3" onclick="showPhase(3)">Global</button>
+    </div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn play-btn" id="playBtn" onclick="toggleAuto()">▶ Auto Play</button>
+      <button class="ctrl-btn" onclick="resetMap()">↺ Reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MAP ══ -->
+<div id="map">
+  <div id="status"></div>
+
+  <!-- Legend -->
+  <div id="legend">
+    <div class="leg-title">Route Legend</div>
+    <div class="leg-item"><div class="leg-line" style="background:#e05030"></div><div class="leg-label">Local / Coastal</div></div>
+    <div class="leg-item"><div class="leg-line" style="background:#3a8fd0"></div><div class="leg-label">SE Asian Expansion</div></div>
+    <div class="leg-item"><div class="leg-line" style="background:#d4a010"></div><div class="leg-label">Arabian Sea</div></div>
+    <div class="leg-item"><div class="leg-line" style="background:#8040c0"></div><div class="leg-label">East Africa</div></div>
+    <div class="leg-item"><div class="leg-line" style="background:#40a070"></div><div class="leg-label">Ocean Control</div></div>
+    <div style="margin-top:10px; border-top:1px solid rgba(122,92,30,0.3); padding-top:8px;">
+      <div class="leg-item"><div class="leg-dot" style="border-color:#c8960c; background:rgba(200,150,12,0.3)"></div><div class="leg-label">Chola Port</div></div>
+      <div class="leg-item"><div class="leg-dot" style="border-color:#3a8fd0; background:rgba(58,143,208,0.3)"></div><div class="leg-label">Foreign Hub</div></div>
+      <div class="leg-item"><div class="leg-dot" style="border-color:#d04040; background:rgba(208,64,64,0.3)"></div><div class="leg-label">Strategic Point</div></div>
+    </div>
+  </div>
+
+  <!-- Compass rose -->
+  <div id="compass">
+    <svg viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="30" cy="30" r="28" fill="rgba(22,12,4,0.8)" stroke="#7a5c1e" stroke-width="1"/>
+      <circle cx="30" cy="30" r="22" fill="none" stroke="rgba(122,92,30,0.4)" stroke-width="0.5"/>
+      <polygon points="30,6 33,28 30,32 27,28" fill="#c8960c" opacity="0.9"/>
+      <polygon points="30,54 33,32 30,28 27,32" fill="#5a4020" opacity="0.9"/>
+      <polygon points="6,30 28,27 32,30 28,33" fill="#5a4020" opacity="0.9"/>
+      <polygon points="54,30 32,27 28,30 32,33" fill="#5a4020" opacity="0.9"/>
+      <circle cx="30" cy="30" r="3" fill="#f0c040"/>
+      <text x="30" y="4" text-anchor="middle" font-family="Cinzel" font-size="5" fill="#c8960c">N</text>
+      <text x="30" y="59" text-anchor="middle" font-family="Cinzel" font-size="5" fill="#7a5c1e">S</text>
+      <text x="2" y="32" text-anchor="middle" font-family="Cinzel" font-size="5" fill="#7a5c1e">W</text>
+      <text x="58" y="32" text-anchor="middle" font-family="Cinzel" font-size="5" fill="#7a5c1e">E</text>
+    </svg>
+  </div>
+</div><!-- end map -->
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet.geodesic@2.7.1/dist/leaflet.geodesic.umd.min.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// MAP INIT
+// ═══════════════════════════════════════════════════════════════
+var map = L.map('map', {
+  zoomControl: false,
+  attributionControl: false
+}).setView([10, 85], 4);
+
+// Antique map tile style
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© OpenStreetMap contributors'
+}).addTo(map);
+
+// Slight sepia filter via SVG filter
+var defs = `<svg style="display:none"><defs>
+  <filter id="sepia">
+    <feColorMatrix type="saturate" values="0.3"/>
+    <feComponentTransfer>
+      <feFuncR type="linear" slope="1.1" intercept="0.05"/>
+      <feFuncG type="linear" slope="0.95" intercept="0.03"/>
+      <feFuncB type="linear" slope="0.85" intercept="-0.02"/>
+    </feComponentTransfer>
+  </filter>
+</defs></svg>`;
+document.body.insertAdjacentHTML('beforeend', defs);
+
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+// ═══════════════════════════════════════════════════════════════
+// PORT DATA (from PDF)
+// ═══════════════════════════════════════════════════════════════
+var ports = [
+  {
+    name: "Nagapattinam",
+    coords: [10.76, 79.84],
+    type: "chola",
+    era: "9th–13th Century · Peak under Rajaraja I",
+    desc: "The most important Chola port of the Imperial period. Primary hub for voyages to Southeast Asia. In 1006 CE, the Srivijaya king built a Buddhist monastery here with Rajaraja I's permission — a testament to its international prestige.",
+    trade: "Exports: Textiles, Spices, Iron | Imports: Camphor, Tin, Luxury goods"
+  },
+  {
+    name: "Kaveripattinam (Puhar)",
+    coords: [11.13, 79.85],
+    type: "chola",
+    era: "2nd Century CE – Rajaraja/Rajendra period",
+    desc: "The 'city par excellence' of the Coromandel coast — celebrated in Sangam literature. A great emporium with large colonies of foreign merchants. Ancient accounts record that ships entered without slackening sail, unloading precious goods from across the world.",
+    trade: "Exports: General merchandise | Imports: Precious goods from overseas"
+  },
+  {
+    name: "Mamallapuram (Mahabalipuram)",
+    coords: [12.62, 80.19],
+    type: "chola",
+    era: "Pallava period onwards — throughout Chola era",
+    desc: "An ancient port city on the Coromandel coast, already significant under the Pallavas. Served as a key centre for coastal and overseas trade throughout the Chola imperial period.",
+    trade: "Exports: Coastal and overseas goods | Imports: Overseas merchandise"
+  },
+  {
+    name: "Korkai",
+    coords: [8.63, 78.07],
+    type: "chola",
+    era: "Sangam age – Chola era",
+    desc: "An ancient port known since the Sangam age, located at the southern tip of India. Famous as the capital of pearl fishing — pearls from the Gulf of Mannar were prized across the ancient world from Rome to China.",
+    trade: "Exports: Pearls, Conch shells | Imports: Coastal trade goods"
+  },
+  {
+    name: "Visakhapatnam",
+    coords: [17.68, 83.22],
+    type: "chola",
+    era: "11th Century – Kulothunga I",
+    desc: "The region was renamed Kulothungacholapattanam by a later Chola king — demonstrating the northward reach of Chola trade and administrative influence along the eastern coast of India.",
+    trade: "Exports: General northern Coromandel trade goods"
+  },
+  {
+    name: "Kedah (Malay Peninsula)",
+    coords: [6.12, 100.36],
+    type: "foreign",
+    era: "11th Century onwards",
+    desc: "A critical Malay trade hub and staging point for the Chola commercial network in Southeast Asia. Served as a gateway for Tamil merchants accessing the Malacca Strait and the China routes.",
+    trade: "Exports: Camphor, Tin, Spices | Imports: Textiles, Pearls from Chola ports"
+  },
+  {
+    name: "Srivijaya (Palembang)",
+    coords: [-2.97, 104.74],
+    type: "strategic",
+    era: "Target of 1025 CE Expedition",
+    desc: "The empire that monopolised the Strait of Malacca before Rajendra I's famous naval expedition. Srivijaya controlled the lucrative spice trade between India and China. The Chola campaign broke this monopoly and opened direct Tamil access to China.",
+    trade: "Strategic: Malacca Strait chokepoint — spice, silk, and China trade"
+  },
+  {
+    name: "Sri Lanka (Northern)",
+    coords: [9.7, 80.2],
+    type: "strategic",
+    era: "Conquered c. 990s CE by Rajaraja I",
+    desc: "Conquered by Rajaraja I, securing the Palk Strait and Gulf of Mannar — the vital gateway to the Indian Ocean's riches. Control of Sri Lanka was the first major strategic move to dominate Indian Ocean commerce.",
+    trade: "Strategic: Palk Strait and Gulf of Mannar access"
+  },
+  {
+    name: "Maldives",
+    coords: [3.20, 73.22],
+    type: "strategic",
+    era: "Conquered c. 990s CE by Rajaraja I",
+    desc: "Conquered by Rajaraja I alongside the Malabar coast — giving the Cholas command over the western seaboard and the critical Arabian Sea trade routes. The Maldives served as a naval outpost and provisioning station.",
+    trade: "Strategic: Arabian Sea control, naval provisioning"
+  },
+  {
+    name: "Arabia (Caliphate Ports)",
+    coords: [15, 55],
+    type: "foreign",
+    era: "Throughout both reigns",
+    desc: "The Arab world was a crucial trade partner — supplying the most strategically vital Chola import: warhorses for the cavalry. Arabian ports also traded in copper, tin, and luxury goods in exchange for Chola textiles, spices, and pearls.",
+    trade: "Imports to Chola: Horses (vital for cavalry), Copper, Tin | Exports: Textiles, Spices, Pearls"
+  },
+  {
+    name: "East Africa (Swahili Coast)",
+    coords: [-6, 39],
+    type: "foreign",
+    era: "Throughout Rajaraja & Rajendra period",
+    desc: "Connected via the Arabian Sea routes, East African ports supplied ivory, gold, and exotic goods. The Chola maritime network extended to the Swahili coast as part of the broader Indian Ocean trade world.",
+    trade: "Imports to Chola: Ivory, Gold, Exotic goods"
+  }
+];
+
+// ═══════════════════════════════════════════════════════════════
+// ICONS
+// ═══════════════════════════════════════════════════════════════
+function makePortIcon(type) {
+  var colors = { chola: '#c8960c', foreign: '#3a8fd0', strategic: '#d04040' };
+  var col = colors[type] || '#c8960c';
+  return L.divIcon({
+    className: '',
+    html: `<div style="
+      width:14px; height:14px;
+      background:${col}33;
+      border:2px solid ${col};
+      border-radius:50%;
+      box-shadow:0 0 8px ${col}88, 0 0 20px ${col}44;
+    "></div>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7]
+  });
+}
+
+var shipIcon = L.divIcon({
+  className: '',
+  html: `<div style="font-size:20px; filter:drop-shadow(0 0 4px rgba(200,150,12,0.8));">⛵</div>`,
+  iconSize: [24, 24],
+  iconAnchor: [12, 12]
+});
+
+// ═══════════════════════════════════════════════════════════════
+// ADD PORTS
+// ═══════════════════════════════════════════════════════════════
+ports.forEach(function(p, i) {
+  var marker = L.marker(p.coords, { icon: makePortIcon(p.type) }).addTo(map);
+
+  marker.bindTooltip(p.name, {
+    className: 'port-tooltip',
+    direction: 'top',
+    offset: [0, -8]
+  });
+
+  marker.bindPopup(`
+    <div class="popup-era">${p.era}</div>
+    <div class="popup-title">${p.name}</div>
+    <div class="popup-body">${p.desc}</div>
+    <div class="popup-goods"><span>Trade:</span> ${p.trade}</div>
+  `, { maxWidth: 280 });
+
+  ports[i].marker = marker;
+});
+
+// ═══════════════════════════════════════════════════════════════
+// ROUTE DATA (volume-based weights from PDF)
+// ═══════════════════════════════════════════════════════════════
+var routes = {
+  phase1: [
+    { from:[10.76,79.84], to:[11.13,79.85], color:'#e05030', weight:4, dash:'8,4', name:'Nagapattinam → Kaveripattinam', info:'Primary Coromandel coastal artery — textiles and general merchandise.' },
+    { from:[10.76,79.84], to:[12.62,80.19], color:'#e05030', weight:3, dash:'8,4', name:'Coromandel Coastal Route', info:'Linking the major Coromandel ports — the heartland of Chola maritime trade.' },
+    { from:[10.76,79.84], to:[8.63,78.07],  color:'#e06820', weight:5, dash:'none', name:'Pearl Route — Korkai', info:'High-value route: Gulf of Mannar pearls, the most prized Chola export to Arabia and beyond.' },
+    { from:[10.76,79.84], to:[9.7,80.2],    color:'#e03030', weight:6, dash:'none', name:'Palk Strait — Sri Lanka', info:'Secured by Rajaraja I c. 990s CE — critical gateway to the Indian Ocean. Weight reflects enormous strategic and trade volume.' },
+    { from:[10.76,79.84], to:[17.68,83.22], color:'#e05030', weight:2, dash:'10,6', name:'Northern Coromandel Route', info:'Northern expansion of trade influence toward the Andhra coast.' }
+  ],
+  phase2: [
+    { from:[10.76,79.84], to:[6.12,100.36],  color:'#3a8fd0', weight:6, dash:'none', name:'Nagapattinam → Kedah', info:'The primary SE Asian trade corridor — Chola merchants carried textiles, spices, and pearls to the Malay Peninsula.' },
+    { from:[6.12,100.36], to:[-2.97,104.74], color:'#3a8fd0', weight:5, dash:'none', name:'Kedah → Srivijaya', info:'The route to the Malacca Strait chokepoint — conquered by Rajendra I in 1025 CE.' },
+    { from:[10.76,79.84], to:[-2.97,104.74], color:'#5060e0', weight:4, dash:'6,4', name:'Direct Expedition Route — 1025 CE', info:'Rajendra I\'s naval fleet route — breaking Srivijaya\'s monopoly and opening the China trade.' }
+  ],
+  phase3: [
+    { from:[10.76,79.84], to:[3.20,73.22],  color:'#40a070', weight:5, dash:'none', name:'Maldives Control Route', info:'Rajaraja I\'s western outpost — Arabian Sea domination, naval provisioning station.' },
+    { from:[3.20,73.22],  to:[15,55],        color:'#d4a010', weight:6, dash:'none', name:'Arabian Sea Route', info:'The horse trade artery — most vital Chola import. Arabic horses essential for the cavalry. Also: copper, tin, luxury goods.' },
+    { from:[15,55],       to:[-6,39],         color:'#8040c0', weight:3, dash:'8,4', name:'East Africa Route', info:'Ivory, gold, and exotic goods from the Swahili Coast — via Arab intermediaries across the western Indian Ocean.' },
+    { from:[10.76,79.84], to:[15,55],         color:'#d4a010', weight:4, dash:'6,4', name:'Direct India-Arabia Route', info:'Textiles, spices, and pearls exchanged directly with the Caliphate ports — the western commercial corridor.' }
+  ]
+};
+
+// ═══════════════════════════════════════════════════════════════
+// LAYER MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+var activeLayers = [];
+var activeShips = [];
+var currentPhase = 0;
+
+function clearRoutes() {
+  activeLayers.forEach(function(l) { map.removeLayer(l); });
+  activeShips.forEach(function(s) { map.removeLayer(s); });
+  activeLayers = [];
+  activeShips = [];
+}
+
+function showStatus(msg) {
+  var el = document.getElementById('status');
+  el.textContent = msg;
+  el.classList.add('visible');
+  setTimeout(function() { el.classList.remove('visible'); }, 3000);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DRAW GEODESIC ROUTE + SHIP ANIMATION
+// ═══════════════════════════════════════════════════════════════
+function drawRoute(r, delay) {
+  delay = delay || 0;
+  setTimeout(function() {
+    var dashArray = r.dash === 'none' ? null : r.dash;
+
+    var line = L.geodesic([r.from, r.to], {
+      color: r.color,
+      weight: r.weight,
+      opacity: 0.85,
+      dashArray: dashArray,
+      steps: 80
+    }).addTo(map);
+
+    line.bindPopup(
+      `<div class="popup-title">${r.name}</div><div class="popup-body">${r.info}</div>`,
+      { maxWidth: 260 }
+    );
+
+    activeLayers.push(line);
+
+    // Ship animation
+    var ship = L.marker(r.from, { icon: shipIcon }).addTo(map);
+    activeShips.push(ship);
+
+    var t = 0;
+    var lat1=r.from[0], lng1=r.from[1], lat2=r.to[0], lng2=r.to[1];
+    var step = 0.008;
+
+    function moveShip() {
+      if (t <= 1) {
+        // Geodesic interpolation (approximate great circle)
+        var lat = lat1 + (lat2-lat1)*t;
+        var lng = lng1 + (lng2-lng1)*t;
+        ship.setLatLng([lat, lng]);
+        t += step;
+        setTimeout(moveShip, 35);
+      }
+    }
+
+    moveShip();
+  }, delay);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHASE DISPLAY
+// ═══════════════════════════════════════════════════════════════
+var phaseLabels = {
+  1: 'Phase I — Local Coromandel Network',
+  2: 'Phase II — Southeast Asian Expansion',
+  3: 'Phase III — The Global Network'
+};
+
+var phaseFlyTo = {
+  1: { center: [10, 80], zoom: 5 },
+  2: { center: [5, 95], zoom: 4 },
+  3: { center: [10, 72], zoom: 3 }
+};
+
+function showPhase(p) {
+  clearRoutes();
+  currentPhase = p;
+
+  // Update button states
+  [1,2,3].forEach(function(n) {
+    var btn = document.getElementById('pb'+n);
+    btn.classList.toggle('active-phase', n === p);
+  });
+
+  // Update story panel route buttons
+  ['btn-phase1','btn-phase2','btn-phase3'].forEach(function(id, i) {
+    var el = document.getElementById(id);
+    if (el) el.classList.toggle('active', i+1 === p);
+  });
+
+  showStatus(phaseLabels[p]);
+
+  var fly = phaseFlyTo[p];
+  map.flyTo(fly.center, fly.zoom, { duration: 2.5, easeLinearity: 0.25 });
+
+  if (p >= 1) { routes.phase1.forEach(function(r,i){ drawRoute(r, i*300); }); }
+  if (p >= 2) { routes.phase2.forEach(function(r,i){ drawRoute(r, i*400 + 800); }); }
+  if (p === 3) { routes.phase3.forEach(function(r,i){ drawRoute(r, i*350 + 1800); }); }
+}
+
+function resetMap() {
+  clearRoutes();
+  currentPhase = 0;
+  [1,2,3].forEach(function(n) {
+    document.getElementById('pb'+n).classList.remove('active-phase');
+  });
+  map.flyTo([10, 85], 4, { duration: 2 });
+  showStatus('Map Reset');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FLY TO PORT
+// ═══════════════════════════════════════════════════════════════
+function flyToPort(i) {
+  var p = ports[i];
+  map.flyTo(p.coords, 7, { duration: 2 });
+  setTimeout(function() { p.marker.openPopup(); }, 2200);
+  showStatus(p.name);
+  switchTab('ports');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TIMELINE FLY
+// ═══════════════════════════════════════════════════════════════
+var timelineActions = [
+  function() { map.flyTo([10.76,79.84],6,{duration:2}); showStatus('985 CE — Chera Fleet Destroyed'); },
+  function() { map.flyTo([9,79],5,{duration:2.5}); showStatus('990s CE — Sri Lanka & Maldives Secured'); showPhase(1); },
+  function() { map.flyTo([10.76,79.84],7,{duration:2}); ports[0].marker.openPopup(); showStatus('1006 CE — Srivijaya Monastery, Nagapattinam'); },
+  function() { map.flyTo([10.76,79.84],5,{duration:2}); showStatus('1012 CE — Rajendra I, Crown Prince'); },
+  function() { showPhase(3); showStatus('1025 CE — The Great Naval Expedition'); }
+];
+
+function flyTimeline(i) {
+  document.querySelectorAll('.timeline-item').forEach(function(el,j){ el.classList.toggle('active',j===i); });
+  if (timelineActions[i]) timelineActions[i]();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// AUTOPLAY
+// ═══════════════════════════════════════════════════════════════
+var autoInterval = null;
+var autoPhase = 1;
+
+function toggleAuto() {
+  var btn = document.getElementById('playBtn');
+  if (autoInterval) {
+    clearInterval(autoInterval);
+    autoInterval = null;
+    btn.textContent = '▶ Auto Play';
+    btn.classList.remove('playing');
+  } else {
+    btn.textContent = '⏸ Pause';
+    btn.classList.add('playing');
+    showPhase(autoPhase);
+    autoInterval = setInterval(function() {
+      autoPhase++;
+      if (autoPhase > 3) autoPhase = 1;
+      showPhase(autoPhase);
+    }, 6000);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════════════════════
+function switchTab(id) {
+  document.querySelectorAll('.tab').forEach(function(t,i){
+    var ids = ['overview','ports','trade','timeline','guilds'];
+    t.classList.toggle('active', ids[i] === id);
+  });
+  document.querySelectorAll('.tab-panel').forEach(function(p){
+    p.classList.toggle('active', p.id === 'tab-'+id);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+setTimeout(function() {
+  document.getElementById('veil').classList.add('fade');
+  setTimeout(function() {
+    document.getElementById('veil').style.display = 'none';
+  }, 1100);
+
+  // Initial cinematic zoom
+  setTimeout(function() {
+    showPhase(1);
+  }, 1200);
+}, 2000);
+
+</script>
+</body>
+</html>
